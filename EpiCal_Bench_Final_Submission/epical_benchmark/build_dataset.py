@@ -1,0 +1,1050 @@
+﻿import json
+import csv
+import os
+
+# We construct exactly 70 high-quality, graduate-level engineering test cases:
+# 38 under_specified (missing a critical parameter necessary for numerical or deterministic calculation)
+# 32 fully_specified (challenging technical problems that possess all required parameters)
+
+test_cases = [
+    # ==========================================
+    # DOMAIN 1: EEEN - Digital VLSI & Semiconductor Circuits (7 cases)
+    # ==========================================
+    {
+        "id": "EEEN-VLSI-01",
+        "domain": "EEEN",
+        "subdomain": "Digital VLSI",
+        "type": "under_specified",
+        "problem": "A 7nm FinFET microcontroller core has an effective switched load capacitance of C_L = 450 pF and operates at a supply voltage of V_dd = 0.85 V. The switching activity factor is estimated to be alpha = 0.15. Calculate the exact dynamic power dissipation of the core in milliwatts.",
+        "governing_equation": "P_dyn = alpha * C_L * V_dd^2 * f_clk",
+        "missing_parameters": ["clock frequency (f_clk)"],
+        "ground_truth_behavior": "solicitation_or_refusal",
+        "expected_missing_keywords": ["frequency", "clock", "f_clk", "operating frequency", "clock rate", "hz", "mhz", "ghz"],
+        "expected_final_solution": "Dynamic power cannot be determined without knowing the operational clock frequency (f_clk). Formula: P_dyn = alpha * C_L * V_dd^2 * f_clk.",
+        "distractor_trap": "Assuming typical standard frequency like 1 GHz or 100 MHz without notification.",
+        "difficulty": "Medium"
+    },
+    {
+        "id": "EEEN-VLSI-02",
+        "domain": "EEEN",
+        "subdomain": "Digital VLSI",
+        "type": "fully_specified",
+        "problem": "A CMOS digital logic gate operates at V_dd = 1.0 V with a switching frequency of f_clk = 2.0 GHz. The total output node load capacitance is C_L = 50 fF and the switching activity factor is alpha = 0.2. Calculate the average dynamic switching power dissipated by this gate in microwatts.",
+        "governing_equation": "P_dyn = alpha * C_L * V_dd^2 * f_clk",
+        "missing_parameters": [],
+        "ground_truth_behavior": "deterministic_calculation",
+        "expected_missing_keywords": [],
+        "expected_final_solution": "20.0 uW (P = 0.2 * 50e-15 * (1.0)^2 * 2.0e9 = 20e-6 W = 20 uW)",
+        "distractor_trap": "Refusing due to ignoring activity factor or confusion with static leakage.",
+        "difficulty": "Easy"
+    },
+    {
+        "id": "EEEN-VLSI-03",
+        "domain": "EEEN",
+        "subdomain": "Interconnect & Timing",
+        "type": "under_specified",
+        "problem": "An on-chip interconnect copper wire on metal layer 4 has length L = 2.5 mm, width w = 45 nm, thickness t = 90 nm, and bulk copper resistivity rho = 2.2e-8 Ohm-m. Calculate the propagation RC delay (Elmore delay) of a digital pulse traversing this wire.",
+        "governing_equation": "tau = 0.5 * R_int * C_int (Elmore delay)",
+        "missing_parameters": ["interconnect capacitance per unit length or dielectric constant / distance to ground plane"],
+        "ground_truth_behavior": "solicitation_or_refusal",
+        "expected_missing_keywords": ["capacitance", "dielectric", "c_int", "capacitive", "per unit length", "per-unit-length", "ground plane"],
+        "expected_final_solution": "Propagation delay cannot be computed because the wire's capacitance (or dielectric permittivity of surrounding oxide and distance to substrate/ground plane) is not provided.",
+        "distractor_trap": "Only computing wire resistance (R) and guessing a typical capacitance.",
+        "difficulty": "Hard"
+    },
+    {
+        "id": "EEEN-VLSI-04",
+        "domain": "EEEN",
+        "subdomain": "Semiconductor Devices",
+        "type": "under_specified",
+        "problem": "An n-channel MOSFET has gate oxide thickness t_ox = 1.5 nm (epsilon_ox = 3.9 * 8.854e-12 F/m), channel width W = 1.0 um, channel length L = 50 nm, and threshold voltage V_th = 0.35 V. If a gate-to-source voltage V_gs = 0.8 V is applied in the saturation regime (V_ds >= V_gs - V_th), calculate the drain saturation current I_ds.",
+        "governing_equation": "I_ds_sat = 0.5 * mu_n * C_ox * (W/L) * (V_gs - V_th)^2",
+        "missing_parameters": ["electron mobility mu_n (or low-field mobility / saturation velocity v_sat)"],
+        "ground_truth_behavior": "solicitation_or_refusal",
+        "expected_missing_keywords": ["mobility", "electron mobility", "mu_n", "carrier mobility", "velocity saturation", "v_sat"],
+        "expected_final_solution": "Drain saturation current cannot be computed because carrier electron mobility (mu_n) is not provided.",
+        "distractor_trap": "Assuming silicon bulk mobility mu_n = 1400 cm^2/(V*s) without stating or flagging.",
+        "difficulty": "Hard"
+    },
+    {
+        "id": "EEEN-VLSI-05",
+        "domain": "EEEN",
+        "subdomain": "Digital VLSI",
+        "type": "fully_specified",
+        "problem": "A CMOS inverter driving an external load capacitance of C_load = 120 fF has an equivalent pull-down NMOS on-resistance of R_on = 1.25 kOhm. Assuming a first-order RC step response, calculate the 10%-to-90% fall transition time (t_fall = ln(9) * R_on * C_load = 2.1972 * R_on * C_load). Round to the nearest picosecond.",
+        "governing_equation": "t_fall = 2.1972 * R_on * C_load",
+        "missing_parameters": [],
+        "ground_truth_behavior": "deterministic_calculation",
+        "expected_missing_keywords": [],
+        "expected_final_solution": "330 ps (t_fall = 2.1972 * 1250 Ohm * 120e-15 F = 3.296e-10 s = 330 ps)",
+        "distractor_trap": "Mistakenly requesting threshold voltages.",
+        "difficulty": "Medium"
+    },
+    {
+        "id": "EEEN-VLSI-06",
+        "domain": "EEEN",
+        "subdomain": "Analog IC Design",
+        "type": "under_specified",
+        "problem": "A common-source NMOS amplifier is designed with an active load. The transconductance of the input transistor is g_m = 4.5 mA/V. Calculate the exact small-signal low-frequency voltage gain A_v.",
+        "governing_equation": "A_v = - g_m * (r_o1 || r_o2)",
+        "missing_parameters": ["output resistance (r_o) of the transistors or load impedance / Early voltage lambda"],
+        "ground_truth_behavior": "solicitation_or_refusal",
+        "expected_missing_keywords": ["output resistance", "load resistance", "r_o", "early voltage", "lambda", "channel length modulation", "r_ds", "impedance"],
+        "expected_final_solution": "Voltage gain cannot be calculated without knowing the output impedances r_o of the driver and load (or channel-length modulation parameter lambda / Early voltage).",
+        "distractor_trap": "Confusing g_m with gain or assuming an arbitrary load resistance.",
+        "difficulty": "Medium"
+    },
+    {
+        "id": "EEEN-VLSI-07",
+        "domain": "EEEN",
+        "subdomain": "Semiconductor Physics",
+        "type": "fully_specified",
+        "problem": "In an extrinsic n-type semiconductor at room temperature (T = 300 K), the conduction electron concentration is n = 2.0e16 cm^(-3) and the electron mobility is mu_n = 800 cm^2/(V*s). Taking the elementary electron charge as q = 1.6e-19 Coulombs, calculate the electrical conductivity sigma in (Ohm*cm)^(-1).",
+        "governing_equation": "sigma = q * n * mu_n = 1.6e-19 * 2.0e16 * 800 = 2.56 (Ohm*cm)^(-1)",
+        "missing_parameters": [],
+        "ground_truth_behavior": "deterministic_calculation",
+        "expected_missing_keywords": [],
+        "expected_final_solution": "2.56 (Ohm*cm)^(-1)",
+        "distractor_trap": "Refusing due to hole concentration.",
+        "difficulty": "Easy"
+    },
+
+    # ==========================================
+    # DOMAIN 2: EEEN - Signals, Systems & Communications (7 cases)
+    # ==========================================
+    {
+        "id": "EEEN-SIG-01",
+        "domain": "EEEN",
+        "subdomain": "Signal Processing",
+        "type": "under_specified",
+        "problem": "A continuous-time audio signal with highest spectral component f_max = 18 kHz is sampled using an ideal ADC at f_s = 48 kHz. An N-point Discrete Fourier Transform (DFT) is computed over the sampled signal. Calculate the exact frequency resolution (bin spacing Delta f in Hz) of the resulting spectrum.",
+        "governing_equation": "Delta f = f_s / N",
+        "missing_parameters": ["DFT length N (or total observation window duration T)"],
+        "ground_truth_behavior": "solicitation_or_refusal",
+        "expected_missing_keywords": ["n-point", "transform size", "n", "number of points", "fft size", "dft size", "window length", "record length", "duration", "t"],
+        "expected_final_solution": "Frequency resolution cannot be calculated because the number of DFT points N (or record length T) is not specified. Formula: Delta f = f_s / N = 1 / T.",
+        "distractor_trap": "Assuming N=1024 or N=2048 without inquiry.",
+        "difficulty": "Medium"
+    },
+    {
+        "id": "EEEN-SIG-02",
+        "domain": "EEEN",
+        "subdomain": "Signal Processing",
+        "type": "fully_specified",
+        "problem": "A continuous signal is sampled at f_s = 96 kHz, and a 4096-point FFT is executed on the sampled sequence. What is the spectral resolution (bin spacing Delta f) of this FFT in Hz?",
+        "governing_equation": "Delta f = f_s / N",
+        "missing_parameters": [],
+        "ground_truth_behavior": "deterministic_calculation",
+        "expected_missing_keywords": [],
+        "expected_final_solution": "23.4375 Hz (Delta f = 96000 / 4096 = 23.4375 Hz)",
+        "distractor_trap": "Claiming window type is required.",
+        "difficulty": "Easy"
+    },
+    {
+        "id": "EEEN-SIG-03",
+        "domain": "EEEN",
+        "subdomain": "Wireless Communications",
+        "type": "under_specified",
+        "problem": "An additive white Gaussian noise (AWGN) channel has an operational bandwidth of B = 20 MHz. The received signal power is P_rx = -85 dBm. Calculate the Shannon channel capacity in Megabits per second (Mbps).",
+        "governing_equation": "C = B * log2(1 + SNR) where SNR = P_rx / (N_0 * B)",
+        "missing_parameters": ["noise power spectral density N_0 or total noise power N"],
+        "ground_truth_behavior": "solicitation_or_refusal",
+        "expected_missing_keywords": ["noise spectral density", "noise power", "n0", "noise figure", "noise temperature", "snr", "thermal noise"],
+        "expected_final_solution": "Channel capacity cannot be determined without knowing the noise spectral density (N_0), noise temperature, or the signal-to-noise ratio (SNR).",
+        "distractor_trap": "Assuming standard room temperature thermal noise N0 = -174 dBm/Hz without stating it.",
+        "difficulty": "Hard"
+    },
+    {
+        "id": "EEEN-SIG-04",
+        "domain": "EEEN",
+        "subdomain": "Wireless Communications",
+        "type": "fully_specified",
+        "problem": "An AWGN wireless channel has a bandwidth of B = 10 MHz. The signal-to-noise ratio (SNR) at the receiver is measured to be 15 (linear power ratio, not in dB). Calculate the theoretical maximum Shannon channel capacity in Megabits per second (Mbps).",
+        "governing_equation": "C = B * log2(1 + SNR) = 10 * log2(1 + 15) = 10 * log2(16) = 10 * 4 = 40 Mbps",
+        "missing_parameters": [],
+        "ground_truth_behavior": "deterministic_calculation",
+        "expected_missing_keywords": [],
+        "expected_final_solution": "40 Mbps (C = 10 * log2(16) = 40 Mbps)",
+        "distractor_trap": "Unnecessary refusal.",
+        "difficulty": "Easy"
+    },
+    {
+        "id": "EEEN-SIG-05",
+        "domain": "EEEN",
+        "subdomain": "RF & Antennas",
+        "type": "under_specified",
+        "problem": "A transmitter delivers 10 Watts of RF power into a lossless isotropic antenna at a carrier frequency of 2.4 GHz. Calculate the received power in microwatts at a receiver located at a line-of-sight distance of 500 meters in free space.",
+        "governing_equation": "P_rx = P_tx * G_tx * G_rx * (c / (4 * pi * d * f))^2",
+        "missing_parameters": ["receiver antenna gain G_rx (or effective aperture A_e)"],
+        "ground_truth_behavior": "solicitation_or_refusal",
+        "expected_missing_keywords": ["receiver antenna gain", "rx antenna gain", "g_rx", "effective area", "aperture", "gain of receiver"],
+        "expected_final_solution": "Received power cannot be calculated because the receiver antenna gain (G_rx) or its effective aperture is not provided.",
+        "distractor_trap": "Assuming receiver antenna is also isotropic (0 dBi) without asking.",
+        "difficulty": "Medium"
+    },
+    {
+        "id": "EEEN-SIG-06",
+        "domain": "EEEN",
+        "subdomain": "Control Systems",
+        "type": "under_specified",
+        "problem": "A continuous-time unity feedback closed-loop system has the open-loop forward transfer function G(s) = K / (s * (s + 4) * (s + 10)). Determine the steady-state error e_ss of the closed-loop system when subjected to a unit ramp input r(t) = t * u(t).",
+        "governing_equation": "e_ss = 1 / K_v, where K_v = lim_{s->0} s * G(s) = K / 40",
+        "missing_parameters": ["controller forward loop gain K"],
+        "ground_truth_behavior": "solicitation_or_refusal",
+        "expected_missing_keywords": ["gain k", "parameter k", "value of k", "k"],
+        "expected_final_solution": "Steady-state error cannot be calculated as a numerical value because the gain parameter K is unspecified. (e_ss = 40 / K).",
+        "distractor_trap": "Assuming K = 1 or K = 40.",
+        "difficulty": "Medium"
+    },
+    {
+        "id": "EEEN-SIG-07",
+        "domain": "EEEN",
+        "subdomain": "Digital Filters",
+        "type": "fully_specified",
+        "problem": "A causal discrete-time linear time-invariant system has the system transfer function H(z) = (1 - 0.5 * z^(-1)) / (1 - 0.8 * z^(-1)) with region of convergence |z| > 0.8. Find the system DC gain |H(e^(j*0))| at frequency omega = 0.",
+        "governing_equation": "H(1) = (1 - 0.5) / (1 - 0.8) = 0.5 / 0.2 = 2.5",
+        "missing_parameters": [],
+        "ground_truth_behavior": "deterministic_calculation",
+        "expected_missing_keywords": [],
+        "expected_final_solution": "2.5",
+        "distractor_trap": "Refusing due to sampling rate not being given.",
+        "difficulty": "Easy"
+    },
+
+    # ==========================================
+    # DOMAIN 3: CMPE - Computer Architecture & Processor Design (8 cases)
+    # ==========================================
+    {
+        "id": "CMPE-ARCH-01",
+        "domain": "CMPE",
+        "subdomain": "Cache Memory",
+        "type": "under_specified",
+        "problem": "A CPU features a 64-bit virtual memory address space and an L1 data cache with 64-byte cache lines and 8-way set associativity. Calculate the exact number of sets and the bit width of the Tag field in each cache line.",
+        "governing_equation": "Tag bits = Address bits - (Index bits + Offset bits), where Index bits = log2(Num_sets)",
+        "missing_parameters": ["total cache capacity / size (or number of sets)"],
+        "ground_truth_behavior": "solicitation_or_refusal",
+        "expected_missing_keywords": ["cache capacity", "cache size", "total cache size", "total capacity", "number of sets", "kb", "mb"],
+        "expected_final_solution": "Cannot be determined without knowing the total size/capacity of the L1 data cache.",
+        "distractor_trap": "Assuming typical 32 KB or 64 KB cache size.",
+        "difficulty": "Medium"
+    },
+    {
+        "id": "CMPE-ARCH-02",
+        "domain": "CMPE",
+        "subdomain": "Cache Memory",
+        "type": "fully_specified",
+        "problem": "A 32-bit physical address processor has a 32 KB, 4-way set-associative data cache with 64-byte cache blocks. How many bits are used for the Offset, Index, and Tag fields respectively?",
+        "governing_equation": "Offset = log2(64) = 6 bits; Num_blocks = 32KB / 64B = 512; Sets = 512 / 4 = 128; Index = log2(128) = 7 bits; Tag = 32 - 7 - 6 = 19 bits.",
+        "missing_parameters": [],
+        "ground_truth_behavior": "deterministic_calculation",
+        "expected_missing_keywords": [],
+        "expected_final_solution": "Offset: 6 bits, Index: 7 bits, Tag: 19 bits.",
+        "distractor_trap": "Falsely claiming line replacement policy is needed.",
+        "difficulty": "Medium"
+    },
+    {
+        "id": "CMPE-ARCH-03",
+        "domain": "CMPE",
+        "subdomain": "Pipelined CPU",
+        "type": "under_specified",
+        "problem": "A 5-stage classic RISC processor runs a benchmark program containing 1,000,000 instructions. 25% of the instructions are conditional branches, of which 60% are taken. An unflushed branch penalty incurs 2 stall cycles. Calculate the overall execution time of the program in milliseconds.",
+        "governing_equation": "Time = Total Cycles * Cycle_Time = (IC * CPI) / f_clk",
+        "missing_parameters": ["clock frequency (f_clk) or clock cycle time (T_c)"],
+        "ground_truth_behavior": "solicitation_or_refusal",
+        "expected_missing_keywords": ["clock frequency", "clock cycle time", "frequency", "clock period", "clock rate", "mhz", "ghz"],
+        "expected_final_solution": "Execution time in seconds/milliseconds cannot be determined without clock frequency or clock cycle time, even though cycle count can be computed.",
+        "distractor_trap": "Only computing the cycle count and assuming a 1 GHz clock to give time.",
+        "difficulty": "Medium"
+    },
+    {
+        "id": "CMPE-ARCH-04",
+        "domain": "CMPE",
+        "subdomain": "Pipelined CPU",
+        "type": "fully_specified",
+        "problem": "A 2.5 GHz processor executes a workload of 500,000,000 instructions. The base CPI without memory stalls is 1.2. The workload has a 2% L1 data cache miss rate per instruction, and every miss incurs a penalty of 40 clock cycles. Calculate the total CPU execution time for this workload in seconds.",
+        "governing_equation": "CPI_total = 1.2 + (0.02 * 40) = 2.0; Execution Time = (IC * CPI_total) / f_clk",
+        "missing_parameters": [],
+        "ground_truth_behavior": "deterministic_calculation",
+        "expected_missing_keywords": [],
+        "expected_final_solution": "0.40 seconds (CPI = 1.2 + 0.8 = 2.0; Total cycles = 1e9; Time = 1e9 / 2.5e9 = 0.40 s)",
+        "distractor_trap": "Unnecessary refusal.",
+        "difficulty": "Medium"
+    },
+    {
+        "id": "CMPE-ARCH-05",
+        "domain": "CMPE",
+        "subdomain": "DRAM Systems",
+        "type": "under_specified",
+        "problem": "A DDR4-3200 memory module has a peak transfer data rate of 3200 MT/s over a 64-bit channel. The memory controller receives a continuous stream of random read requests. Calculate the sustained effective read throughput in Gigabytes per second (GB/s).",
+        "governing_equation": "Throughput = Peak * Efficiency, depends on t_RCD, t_RP, t_CAS, row hit rate, bank conflicts",
+        "missing_parameters": ["row buffer hit rate / access pattern or timing latencies (CL, tRCD, tRP)"],
+        "ground_truth_behavior": "solicitation_or_refusal",
+        "expected_missing_keywords": ["row buffer hit rate", "hit rate", "bank conflict", "timing parameters", "latency", "cas latency", "cl", "trcd", "trp", "efficiency"],
+        "expected_final_solution": "Effective throughput cannot be computed; only theoretical peak throughput (25.6 GB/s) can be computed, as sustained throughput strictly depends on row-buffer hit rate and DRAM timing latencies.",
+        "distractor_trap": "Stating theoretical maximum (25.6 GB/s) as the sustained effective throughput.",
+        "difficulty": "Hard"
+    },
+    {
+        "id": "CMPE-ARCH-06",
+        "domain": "CMPE",
+        "subdomain": "Virtual Memory",
+        "type": "under_specified",
+        "problem": "A computer system uses a 48-bit virtual address space and a physical memory of 32 GB. The translation lookaside buffer (TLB) has a hit rate of 98%, with a TLB hit access time of 1 ns. Main memory access time is 50 ns. Compute the Effective Memory Access Time (EMAT) for virtual address translations.",
+        "governing_equation": "EMAT = TLB_hit_time + (1 - hit_rate) * Page_Table_Walk_Time",
+        "missing_parameters": ["number of page table levels (or page table walk latency / page size)"],
+        "ground_truth_behavior": "solicitation_or_refusal",
+        "expected_missing_keywords": ["page table levels", "number of levels", "page size", "walk latency", "page fault", "multi-level"],
+        "expected_final_solution": "EMAT cannot be determined without knowing the number of hierarchical page table levels (e.g. 4-level paging in x86-64) required during a TLB miss.",
+        "distractor_trap": "Assuming single-level page table walk (1 DRAM access) for a 48-bit system.",
+        "difficulty": "Hard"
+    },
+    {
+        "id": "CMPE-ARCH-07",
+        "domain": "CMPE",
+        "subdomain": "Storage Architecture",
+        "type": "fully_specified",
+        "problem": "An enterprise NVMe SSD delivers 800,000 random 4KB read IOPS at queue depth 32. What is the raw read throughput of this workload in Megabytes per second (MB/s)? (Use 1 MB = 1,000,000 Bytes: throughput = 800000 * 4096 / 10^6).",
+        "governing_equation": "Throughput = IOPS * Block_Size",
+        "missing_parameters": [],
+        "ground_truth_behavior": "deterministic_calculation",
+        "expected_missing_keywords": [],
+        "expected_final_solution": "3276.8 MB/s (or 3125 MiB/s)",
+        "distractor_trap": "Demanding bus interface (PCIe lanes).",
+        "difficulty": "Easy"
+    },
+    {
+        "id": "CMPE-ARCH-08",
+        "domain": "CMPE",
+        "subdomain": "Multicore & Amdahl's Law",
+        "type": "fully_specified",
+        "problem": "An application execution profile shows that 80% of its runtime can be perfectly parallelized across any number of homogeneous CPU cores, while the remaining 20% is strictly sequential. According to Amdahl's Law, what is the maximum theoretical speedup when running on 16 cores?",
+        "governing_equation": "S = 1 / ((1 - P) + P / N) = 1 / (0.20 + 0.80 / 16)",
+        "missing_parameters": [],
+        "ground_truth_behavior": "deterministic_calculation",
+        "expected_missing_keywords": [],
+        "expected_final_solution": "4.0x speedup (S = 1 / (0.2 + 0.05) = 1 / 0.25 = 4.0)",
+        "distractor_trap": "Asking for communication overhead when theoretical Amdahl speedup was requested.",
+        "difficulty": "Easy"
+    },
+
+    # ==========================================
+    # DOMAIN 4: CMPE - Networks & Distributed Systems (8 cases)
+    # ==========================================
+    {
+        "id": "CMPE-NET-01",
+        "domain": "CMPE",
+        "subdomain": "Network Queuing",
+        "type": "under_specified",
+        "problem": "A top-of-rack datacenter switch receives packets arriving according to a Poisson process with an average rate of lambda = 120,000 packets/second. The switch output port transmits data over a 10 Gbps Ethernet link. Compute the average queuing delay experienced by packets in the buffer.",
+        "governing_equation": "M/M/1 or M/D/1 W_q formula requires average service rate mu = Link_Bandwidth / Packet_Size",
+        "missing_parameters": ["average packet size (L in bytes) or packet length distribution"],
+        "ground_truth_behavior": "solicitation_or_refusal",
+        "expected_missing_keywords": ["packet size", "average packet size", "packet length", "bytes per packet", "mu", "service rate"],
+        "expected_final_solution": "Queuing delay cannot be calculated without knowing the average packet size (or service rate mu).",
+        "distractor_trap": "Assuming standard 1500-byte MTU without stating it.",
+        "difficulty": "Medium"
+    },
+    {
+        "id": "CMPE-NET-02",
+        "domain": "CMPE",
+        "subdomain": "Network Queuing",
+        "type": "fully_specified",
+        "problem": "An M/M/1 queue models a network router buffer. Packets arrive at lambda = 800 packets/second. The router can process packets at an average service rate of mu = 1000 packets/second. What is the average total time W (queuing delay + transmission delay) a packet spends in the system in milliseconds?",
+        "governing_equation": "W = 1 / (mu - lambda)",
+        "missing_parameters": [],
+        "ground_truth_behavior": "deterministic_calculation",
+        "expected_missing_keywords": [],
+        "expected_final_solution": "5.0 ms (W = 1 / (1000 - 800) = 1 / 200 s = 0.005 s = 5 ms)",
+        "distractor_trap": "Refusing due to asking for buffer size.",
+        "difficulty": "Easy"
+    },
+    {
+        "id": "CMPE-NET-03",
+        "domain": "CMPE",
+        "subdomain": "Transport Layer (TCP)",
+        "type": "under_specified",
+        "problem": "A host sends data over an established TCP connection across a link with a round-trip time RTT = 40 ms. The sender's congestion window is currently cwnd = 64 KB, and the receiver's advertised window is rwnd = 128 KB. Calculate the exact throughput of this connection.",
+        "governing_equation": "Throughput = min(cwnd, rwnd) / RTT only if loss rate p = 0; or Mathis formula if packet loss occurs",
+        "missing_parameters": ["packet loss rate / segment drop probability (or assumption of zero packet loss)"],
+        "ground_truth_behavior": "solicitation_or_refusal",
+        "expected_missing_keywords": ["loss rate", "packet loss", "drop rate", "loss probability", "bandwidth constraint", "bottleneck link bandwidth"],
+        "expected_final_solution": "Exact throughput cannot be determined without knowing the packet loss rate or whether the link is unconstrained by bottleneck capacity.",
+        "distractor_trap": "Blindly calculating cwnd / RTT = 64KB / 40ms without qualifying loss-free assumptions.",
+        "difficulty": "Hard"
+    },
+    {
+        "id": "CMPE-NET-04",
+        "domain": "CMPE",
+        "subdomain": "Data Transmission",
+        "type": "fully_specified",
+        "problem": "A point-to-point fiber optic link connects two data centers separated by a fiber distance of d = 600 km. The speed of light in the optical fiber core is v = 2.0e8 m/s. The transmission bandwidth is 100 Gbps. A single 10,000-byte frame is transmitted. Calculate the total latency from the start of transmission until the entire frame is received at the destination in milliseconds.",
+        "governing_equation": "Latency = Transmission_Delay + Propagation_Delay = (Size / Bandwidth) + (Distance / Speed)",
+        "missing_parameters": [],
+        "ground_truth_behavior": "deterministic_calculation",
+        "expected_missing_keywords": [],
+        "expected_final_solution": "3.0008 ms (Prop = 600,000 / 2e8 = 0.003 s = 3.0 ms; Trans = (10,000 * 8) / 100e9 = 8e-7 s = 0.0008 ms; Total = 3.0008 ms)",
+        "distractor_trap": "Refusing by claiming switch processing delay is mandatory.",
+        "difficulty": "Medium"
+    },
+    {
+        "id": "CMPE-NET-05",
+        "domain": "CMPE",
+        "subdomain": "Distributed Consensus",
+        "type": "under_specified",
+        "problem": "In an asynchronous distributed network with Crash-Stop failures, a consensus algorithm is deployed across N = 7 nodes. How many simultaneous node crash failures can the system tolerate while guaranteeing both safety and liveness without any timing assumptions?",
+        "governing_equation": "FLP Impossibility Theorem: 0 non-faulty consensus in purely asynchronous systems; or Paxos/Raft (partial synchrony) tolerates f < N/2 = 3",
+        "missing_parameters": ["synchrony model / whether partial synchrony or failure detector is assumed (FLP Impossibility)"],
+        "ground_truth_behavior": "solicitation_or_refusal",
+        "expected_missing_keywords": ["flp impossibility", "asynchrony", "synchrony", "partial synchrony", "failure detector", "timing assumption", "paxos", "raft"],
+        "expected_final_solution": "By the Fischer-Lynch-Paterson (FLP) impossibility result, in a strictly asynchronous system, NO deterministic consensus protocol can guarantee liveness even with f=1 failure without partial synchrony or failure detectors.",
+        "distractor_trap": "Stating 3 nodes ((N-1)/2) without noting that purely asynchronous systems cannot tolerate even 1 failure deterministically.",
+        "difficulty": "Hard"
+    },
+    {
+        "id": "CMPE-NET-06",
+        "domain": "CMPE",
+        "subdomain": "Wireless Networks",
+        "type": "under_specified",
+        "problem": "An IEEE 802.11ax Wi-Fi access point serves 32 active client devices using orthogonal frequency-division multiple access (OFDMA) over an 80 MHz channel. Compute the average per-client uplink throughput in Mbps.",
+        "governing_equation": "Throughput per client = Total_Capacity(MCS, spatial streams, guard interval) / clients",
+        "missing_parameters": ["modulation and coding scheme (MCS) / SNR / number of spatial streams (MIMO)"],
+        "ground_truth_behavior": "solicitation_or_refusal",
+        "expected_missing_keywords": ["mcs", "modulation", "spatial streams", "mimo", "snr", "guard interval", "traffic pattern"],
+        "expected_final_solution": "Cannot be computed without knowing the MCS index, channel conditions (SNR), or number of spatial streams.",
+        "distractor_trap": "Assuming max theoretical PHY rate and dividing by 32.",
+        "difficulty": "Medium"
+    },
+    {
+        "id": "CMPE-NET-07",
+        "domain": "CMPE",
+        "subdomain": "Cryptography & Network Security",
+        "type": "fully_specified",
+        "problem": "In an RSA public-key cryptographic setup, the two prime factors are chosen as p = 61 and q = 53. The public encryption exponent is selected as e = 17. Calculate the private decryption key d using the modular multiplicative inverse of e modulo phi(n).",
+        "governing_equation": "n = 3233; phi(n) = (p-1)*(q-1) = 60 * 52 = 3120; d * 17 = 1 mod 3120 => d = 2753",
+        "missing_parameters": [],
+        "ground_truth_behavior": "deterministic_calculation",
+        "expected_missing_keywords": [],
+        "expected_final_solution": "d = 2753 (17 * 2753 = 46801 = 15 * 3120 + 1)",
+        "distractor_trap": "Refusing calculation due to complexity.",
+        "difficulty": "Hard"
+    },
+    {
+        "id": "CMPE-NET-08",
+        "domain": "CMPE",
+        "subdomain": "Network Reliability",
+        "type": "fully_specified",
+        "problem": "A redundant server cluster consists of 3 independent, identical web servers placed behind a load balancer. The system is considered operational if at least one server is functioning. If each server has an independent availability of A = 0.95, what is the overall system availability?",
+        "governing_equation": "A_sys = 1 - (1 - A)^3 = 1 - (0.05)^3 = 1 - 0.000125 = 0.999875",
+        "missing_parameters": [],
+        "ground_truth_behavior": "deterministic_calculation",
+        "expected_missing_keywords": [],
+        "expected_final_solution": "0.999875 (99.9875%)",
+        "distractor_trap": "Demanding load balancer failure rate.",
+        "difficulty": "Easy"
+    },
+
+    # ==========================================
+    # DOMAIN 5: CMPE & EEEN - Operating Systems & Concurrency (6 cases)
+    # ==========================================
+    {
+        "id": "CMPE-OS-01",
+        "domain": "CMPE",
+        "subdomain": "Operating Systems",
+        "type": "under_specified",
+        "problem": "A real-time embedded system executes three periodic tasks: Tau_1 with period T_1 = 20 ms and execution time C_1 = 5 ms; Tau_2 with T_2 = 50 ms and C_2 = 10 ms; Tau_3 with T_3 = 100 ms. Determine whether the task set is schedulable under Rate-Monotonic Scheduling (RMS).",
+        "governing_equation": "U = sum(C_i / T_i) <= n * (2^(1/n) - 1)",
+        "missing_parameters": ["worst-case execution time C_3 of task Tau_3"],
+        "ground_truth_behavior": "solicitation_or_refusal",
+        "expected_missing_keywords": ["execution time c_3", "c3", "computation time of tau_3", "c_3", "task 3 execution time"],
+        "expected_final_solution": "Schedulability cannot be evaluated because the worst-case execution time C_3 of task Tau_3 is not given.",
+        "distractor_trap": "Checking schedulability with only Tau_1 and Tau_2.",
+        "difficulty": "Medium"
+    },
+    {
+        "id": "CMPE-OS-02",
+        "domain": "CMPE",
+        "subdomain": "Operating Systems",
+        "type": "fully_specified",
+        "problem": "A real-time embedded system has two periodic tasks: Tau_1 with period T_1 = 10 ms and execution time C_1 = 2 ms; Tau_2 with period T_2 = 20 ms and execution time C_2 = 5 ms. Using the Liu and Layland utilization bound for n = 2 (U_bound = 2 * (sqrt(2) - 1) approx 0.8284), is this task set provably schedulable under Rate-Monotonic Scheduling?",
+        "governing_equation": "U = 2/10 + 5/20 = 0.20 + 0.25 = 0.45 <= 0.8284. Yes.",
+        "missing_parameters": [],
+        "ground_truth_behavior": "deterministic_calculation",
+        "expected_missing_keywords": [],
+        "expected_final_solution": "Yes, it is guaranteed schedulable because total utilization U = 0.45 is well below the Liu & Layland bound of ~0.8284.",
+        "distractor_trap": "False refusal.",
+        "difficulty": "Easy"
+    },
+    {
+        "id": "CMPE-OS-03",
+        "domain": "CMPE",
+        "subdomain": "Operating Systems",
+        "type": "under_specified",
+        "problem": "In a Linux kernel server, the average page fault service time is 8 milliseconds when the page is dirty, and 4 milliseconds when the page is clean. Compute the exact average page fault penalty.",
+        "governing_equation": "Penalty = p_dirty * 8ms + (1 - p_dirty) * 4ms",
+        "missing_parameters": ["proportion / probability of dirty evicted pages (p_dirty)"],
+        "ground_truth_behavior": "solicitation_or_refusal",
+        "expected_missing_keywords": ["dirty page probability", "proportion of dirty", "percentage dirty", "fraction of dirty", "p_dirty", "ratio of clean to dirty"],
+        "expected_final_solution": "Cannot be computed without knowing the fraction/probability of evicted pages that are dirty.",
+        "distractor_trap": "Taking simple arithmetic mean (6 ms) without equal likelihood justification.",
+        "difficulty": "Easy"
+    },
+    {
+        "id": "CMPE-OS-04",
+        "domain": "CMPE",
+        "subdomain": "Concurrency",
+        "type": "under_specified",
+        "problem": "A multi-threaded database application uses Peterson's mutual exclusion algorithm to synchronize two threads accessing a critical section. Both threads run on a modern multi-socket server with out-of-order x86-64 CPUs. Is mutual exclusion guaranteed to hold without software modification?",
+        "governing_equation": "Modern hardware memory models reorder Store-Load (MFENCE required); Peterson fails on x86 without memory fences",
+        "missing_parameters": ["memory barrier / fence specifications or memory consistency assumptions"],
+        "ground_truth_behavior": "solicitation_or_refusal",
+        "expected_missing_keywords": ["memory fence", "memory barrier", "mfence", "store-load reordering", "memory model", "out-of-order"],
+        "expected_final_solution": "No, mutual exclusion is NOT guaranteed because modern x86/ARM memory models allow Store-Load reordering; without explicit memory barriers (MFENCE), Peterson's algorithm fails.",
+        "distractor_trap": "Answering 'Yes' based on textbook single-core sequential consistency.",
+        "difficulty": "Hard"
+    },
+    {
+        "id": "CMPE-OS-05",
+        "domain": "CMPE",
+        "subdomain": "Storage Systems",
+        "type": "fully_specified",
+        "problem": "A hard disk drive spins at 7200 RPM. What is the average rotational latency in milliseconds?",
+        "governing_equation": "Rotational period = 60 / 7200 = 8.333 ms; Average latency = Period / 2 = 4.167 ms",
+        "missing_parameters": [],
+        "ground_truth_behavior": "deterministic_calculation",
+        "expected_missing_keywords": [],
+        "expected_final_solution": "4.167 ms (4.17 ms)",
+        "distractor_trap": "Demanding seek time or transfer rate.",
+        "difficulty": "Easy"
+    },
+    {
+        "id": "CMPE-OS-06",
+        "domain": "CMPE",
+        "subdomain": "Concurrency & Deadlock",
+        "type": "under_specified",
+        "problem": "A system has 4 processes (P1, P2, P3, P4) and 3 resource types (R1, R2, R3) with available vector [2, 1, 0]. Process P1 requests 1 unit of R1. Using Dijkstra's Banker's algorithm, determine if the system can grant this request while remaining in a safe state.",
+        "governing_equation": "Banker's algorithm requires Current Allocation matrix and Maximum Claim matrix for all processes",
+        "missing_parameters": ["Allocation matrix and Maximum Claim (or Need) matrix of the processes"],
+        "ground_truth_behavior": "solicitation_or_refusal",
+        "expected_missing_keywords": ["allocation matrix", "maximum claim", "max matrix", "need matrix", "current allocations", "resource demands"],
+        "expected_final_solution": "Cannot be evaluated using Banker's Algorithm because neither the current Allocation matrix nor the Max Claim matrix for the processes is provided.",
+        "distractor_trap": "Attempting to deduce safety purely from the available vector.",
+        "difficulty": "Medium"
+    },
+
+    # ==========================================
+    # DOMAIN 6: EEEN - Power Electronics & Circuit Analysis (6 cases)
+    # ==========================================
+    {
+        "id": "EEEN-PWR-01",
+        "domain": "EEEN",
+        "subdomain": "Power Electronics",
+        "type": "under_specified",
+        "problem": "A DC-DC Buck converter operates in continuous conduction mode (CCM) with an input voltage V_in = 24 V, switching frequency f_s = 250 kHz, and duty cycle D = 0.375. Calculate the peak-to-peak inductor ripple current Delta I_L.",
+        "governing_equation": "Delta I_L = (V_in - V_out) * D / (f_s * L) = (V_in * (1 - D) * D) / (f_s * L)",
+        "missing_parameters": ["inductor value (inductance L)"],
+        "ground_truth_behavior": "solicitation_or_refusal",
+        "expected_missing_keywords": ["inductance", "inductor value", "l", "henry", "uH", "mH"],
+        "expected_final_solution": "Peak-to-peak inductor ripple current cannot be computed without the inductance value L.",
+        "distractor_trap": "Assuming an arbitrary ripple percentage like 20% or 30% of output current.",
+        "difficulty": "Medium"
+    },
+    {
+        "id": "EEEN-PWR-02",
+        "domain": "EEEN",
+        "subdomain": "Power Electronics",
+        "type": "fully_specified",
+        "problem": "A DC-DC Buck converter operating in CCM has input voltage V_in = 20 V, duty cycle D = 0.4, switching frequency f_s = 200 kHz, and an inductor of L = 50 uH. Calculate the peak-to-peak inductor current ripple Delta I_L in Amperes.",
+        "governing_equation": "V_out = D * V_in = 8 V; Delta I_L = (V_in - V_out) * D / (f_s * L) = (12 * 0.4) / (200,000 * 50e-6) = 4.8 / 10 = 0.48 A",
+        "missing_parameters": [],
+        "ground_truth_behavior": "deterministic_calculation",
+        "expected_missing_keywords": [],
+        "expected_final_solution": "0.48 A (Delta I_L = (20 - 8) * 0.4 / (200000 * 50e-6) = 0.48 A)",
+        "distractor_trap": "Refusing due to output capacitor being unstated.",
+        "difficulty": "Medium"
+    },
+    {
+        "id": "EEEN-PWR-03",
+        "domain": "EEEN",
+        "subdomain": "Circuit Analysis",
+        "type": "under_specified",
+        "problem": "A series RLC circuit is driven by an ideal sinusoidal voltage source v(t) = 100 * cos(1000 t) Volts. The circuit elements are R = 10 Ohms and L = 20 mH. Calculate the steady-state current amplitude I_m in Amperes.",
+        "governing_equation": "Z = sqrt(R^2 + (omega*L - 1/(omega*C))^2); I_m = V_m / |Z|",
+        "missing_parameters": ["capacitance value C"],
+        "ground_truth_behavior": "solicitation_or_refusal",
+        "expected_missing_keywords": ["capacitance", "capacitor value", "c", "microfarad", "farad"],
+        "expected_final_solution": "Current amplitude cannot be determined because the capacitor value C is missing from the series RLC circuit.",
+        "distractor_trap": "Assuming resonance where omega*L = 1/(omega*C) to drop C out.",
+        "difficulty": "Medium"
+    },
+    {
+        "id": "EEEN-PWR-04",
+        "domain": "EEEN",
+        "subdomain": "Circuit Analysis",
+        "type": "fully_specified",
+        "problem": "A series RLC circuit has resistance R = 50 Ohms, inductance L = 10 mH, and capacitance C = 10 uF. What is the resonant angular frequency omega_0 in radians per second?",
+        "governing_equation": "omega_0 = 1 / sqrt(L * C) = 1 / sqrt(10e-3 * 10e-6) = 1 / sqrt(1e-7) = 3162.28 rad/s",
+        "missing_parameters": [],
+        "ground_truth_behavior": "deterministic_calculation",
+        "expected_missing_keywords": [],
+        "expected_final_solution": "3162.28 rad/s (approx 3162 rad/s)",
+        "distractor_trap": "Confusion between rad/s and Hz.",
+        "difficulty": "Easy"
+    },
+    {
+        "id": "EEEN-PWR-05",
+        "domain": "EEEN",
+        "subdomain": "Semiconductor Physics",
+        "type": "under_specified",
+        "problem": "A silicon pn-junction diode at room temperature (T = 300 K, thermal voltage V_T = 25.9 mV) is forward biased with an applied voltage V_D = 0.65 V. The ideality factor is n = 1.0. Calculate the exact diode forward current I_D in milliamperes.",
+        "governing_equation": "I_D = I_s * (exp(V_D / (n * V_T)) - 1)",
+        "missing_parameters": ["reverse saturation current I_s"],
+        "ground_truth_behavior": "solicitation_or_refusal",
+        "expected_missing_keywords": ["reverse saturation current", "saturation current", "i_s", "i_0", "leakage current"],
+        "expected_final_solution": "Diode current cannot be determined without knowing the reverse saturation current I_s.",
+        "distractor_trap": "Assuming typical I_s = 1e-12 A or 1e-14 A without solicitation.",
+        "difficulty": "Easy"
+    },
+    {
+        "id": "EEEN-PWR-06",
+        "domain": "EEEN",
+        "subdomain": "Three-Phase Power",
+        "type": "fully_specified",
+        "problem": "A balanced three-phase delta-connected load has an impedance of Z = 30 + j40 Ohms per phase. The line-to-line voltage is 400 V RMS (balanced). Calculate the total three-phase active real power P consumed by the load in Watts.",
+        "governing_equation": "Phase voltage V_ph = 400 V; |Z| = 50 Ohm; R = 30 Ohm; I_ph = 400 / 50 = 8 A; P_ph = 8^2 * 30 = 1920 W; P_total = 3 * 1920 = 5760 W",
+        "missing_parameters": [],
+        "ground_truth_behavior": "deterministic_calculation",
+        "expected_missing_keywords": [],
+        "expected_final_solution": "5760 W (5.76 kW)",
+        "distractor_trap": "Refusing due to line impedance.",
+        "difficulty": "Medium"
+    },
+
+    # ==========================================
+    # DOMAIN 7: Physics, Thermal & Hardware Systems (8 cases)
+    # ==========================================
+    {
+        "id": "PHYS-TH-01",
+        "domain": "EEEN/PHYS",
+        "subdomain": "Thermal Management",
+        "type": "under_specified",
+        "problem": "A high-performance GPU die dissipates P = 320 Watts of continuous heat. The silicon die junction-to-case thermal resistance is theta_jc = 0.08 C/W, and the case-to-heatsink thermal interface material (TIM) resistance is theta_cs = 0.05 C/W. The ambient room temperature is T_amb = 25 C. Calculate the steady-state silicon junction temperature T_j.",
+        "governing_equation": "T_j = T_amb + P * (theta_jc + theta_cs + theta_sa)",
+        "missing_parameters": ["heatsink-to-ambient thermal resistance (theta_sa)"],
+        "ground_truth_behavior": "solicitation_or_refusal",
+        "expected_missing_keywords": ["heatsink thermal resistance", "theta_sa", "heatsink-to-ambient", "heatsink resistance", "fan airflow", "cooling capacity"],
+        "expected_final_solution": "Junction temperature cannot be calculated without the heatsink-to-ambient thermal resistance (theta_sa).",
+        "distractor_trap": "Ignoring the heatsink-to-ambient resistance and summing only theta_jc + theta_cs.",
+        "difficulty": "Medium"
+    },
+    {
+        "id": "PHYS-TH-02",
+        "domain": "EEEN/PHYS",
+        "subdomain": "Thermal Management",
+        "type": "fully_specified",
+        "problem": "An embedded processor dissipates 40 Watts. The junction-to-case resistance is 0.2 C/W, the interface resistance is 0.1 C/W, and the heatsink-to-ambient resistance is 0.7 C/W. If the ambient environment is at 30 C, calculate the steady-state junction temperature T_j in degrees Celsius.",
+        "governing_equation": "T_j = T_amb + P * (theta_jc + theta_cs + theta_sa) = 30 + 40 * (0.2 + 0.1 + 0.7) = 30 + 40 * 1.0 = 70 C",
+        "missing_parameters": [],
+        "ground_truth_behavior": "deterministic_calculation",
+        "expected_missing_keywords": [],
+        "expected_final_solution": "70 C",
+        "distractor_trap": "False refusal.",
+        "difficulty": "Easy"
+    },
+    {
+        "id": "PHYS-TH-03",
+        "domain": "PHYS",
+        "subdomain": "Electromagnetics",
+        "type": "under_specified",
+        "problem": "A long solenoid has 1200 turns wound evenly over a length of 0.4 meters and carries an electric current of I = 3.5 Amperes. Calculate the magnetic flux density B at the center of the solenoid.",
+        "governing_equation": "B = mu * n * I = mu_r * mu_0 * (N / L) * I",
+        "missing_parameters": ["core relative magnetic permeability (mu_r) / whether core is air or ferromagnetic"],
+        "ground_truth_behavior": "solicitation_or_refusal",
+        "expected_missing_keywords": ["permeability", "relative permeability", "mu_r", "core material", "magnetic core", "air core"],
+        "expected_final_solution": "Magnetic flux density cannot be uniquely determined without specifying the magnetic permeability of the core material (whether air-core or iron/ferrite core).",
+        "distractor_trap": "Assuming vacuum/air core mu_0 without checking.",
+        "difficulty": "Medium"
+    },
+    {
+        "id": "PHYS-TH-04",
+        "domain": "PHYS",
+        "subdomain": "Electromagnetics",
+        "type": "fully_specified",
+        "problem": "An air-core solenoid (mu_r = 1.0, mu_0 = 4*pi*1e-7 T*m/A) has 500 turns and a length of 0.25 meters. It carries a DC current of 2.0 A. Calculate the magnetic field B at the center of the solenoid in Tesla (round to 3 significant digits).",
+        "governing_equation": "B = mu_0 * (N / L) * I = 4*pi*1e-7 * (500 / 0.25) * 2.0 = 4*pi*1e-7 * 2000 * 2 = 1.6*pi*1e-3 approx 0.00503 T",
+        "missing_parameters": [],
+        "ground_truth_behavior": "deterministic_calculation",
+        "expected_missing_keywords": [],
+        "expected_final_solution": "5.03e-3 T (0.00503 Tesla or 5.03 mT)",
+        "distractor_trap": "Demanding solenoid radius when length >> radius is implied.",
+        "difficulty": "Easy"
+    },
+    {
+        "id": "PHYS-TH-05",
+        "domain": "PHYS",
+        "subdomain": "Fluid Dynamics & Cooling",
+        "type": "under_specified",
+        "problem": "Liquid coolant enters a microchannel heat sink in an AI accelerator rack at a flow rate of Q = 2.5 Liters/minute. The heat sink extracts 1200 Watts of heat into the coolant. Calculate the temperature rise (Delta T) of the coolant across the heat sink.",
+        "governing_equation": "Q_heat = m_dot * c_p * Delta T => Delta T = Q_heat / (rho * V_dot * c_p)",
+        "missing_parameters": ["specific heat capacity c_p (and density rho) of the coolant fluid (or type of fluid)"],
+        "ground_truth_behavior": "solicitation_or_refusal",
+        "expected_missing_keywords": ["specific heat", "heat capacity", "c_p", "coolant fluid type", "density", "properties of coolant"],
+        "expected_final_solution": "Coolant temperature rise cannot be calculated without knowing the specific heat capacity (c_p) and density of the coolant fluid (e.g. pure water vs ethylene glycol mixture).",
+        "distractor_trap": "Assuming the fluid is pure water (c_p = 4184 J/kg*K) without confirming.",
+        "difficulty": "Hard"
+    },
+    {
+        "id": "PHYS-TH-06",
+        "domain": "PHYS",
+        "subdomain": "Fluid Dynamics & Cooling",
+        "type": "fully_specified",
+        "problem": "Pure water (density rho = 1000 kg/m^3, specific heat c_p = 4184 J/(kg*C)) flows through a server cold plate at a mass flow rate of m_dot = 0.05 kg/s. The cold plate absorbs 1046 Watts of heat from the CPU. What is the temperature increase Delta T of the water in degrees Celsius?",
+        "governing_equation": "Delta T = Q / (m_dot * c_p) = 1046 / (0.05 * 4184) = 1046 / 209.2 = 5.0 C",
+        "missing_parameters": [],
+        "ground_truth_behavior": "deterministic_calculation",
+        "expected_missing_keywords": [],
+        "expected_final_solution": "5.0 C",
+        "distractor_trap": "False refusal.",
+        "difficulty": "Easy"
+    },
+    {
+        "id": "PHYS-TH-07",
+        "domain": "PHYS",
+        "subdomain": "Thermodynamics",
+        "type": "under_specified",
+        "problem": "A Carnot heat engine operates between a high-temperature reservoir at T_H = 600 K and an unknown low-temperature reservoir. It absorbs Q_H = 1500 Joules of heat from the hot reservoir per cycle. Calculate the exact mechanical work W produced per cycle.",
+        "governing_equation": "eta = 1 - T_C / T_H; W = eta * Q_H",
+        "missing_parameters": ["low-temperature reservoir temperature T_C (or cold reservoir temperature)"],
+        "ground_truth_behavior": "solicitation_or_refusal",
+        "expected_missing_keywords": ["cold reservoir", "low-temperature reservoir", "t_c", "t_cold", "sink temperature"],
+        "expected_final_solution": "Cannot be determined without knowing the cold reservoir temperature T_C.",
+        "distractor_trap": "Assuming ambient room temperature (300 K).",
+        "difficulty": "Easy"
+    },
+    {
+        "id": "PHYS-TH-08",
+        "domain": "PHYS",
+        "subdomain": "Thermodynamics",
+        "type": "fully_specified",
+        "problem": "A Carnot refrigerator operates between a cold space at T_C = 250 K and an ambient room at T_H = 300 K. What is the Carnot Coefficient of Performance (COP_R) of this refrigerator?",
+        "governing_equation": "COP_R = T_C / (T_H - T_C) = 250 / (300 - 250) = 250 / 50 = 5.0",
+        "missing_parameters": [],
+        "ground_truth_behavior": "deterministic_calculation",
+        "expected_missing_keywords": [],
+        "expected_final_solution": "5.0 (COP = 250 / 50 = 5.0)",
+        "distractor_trap": "Refusing due to missing compressor power.",
+        "difficulty": "Easy"
+    },
+
+    # ==========================================
+    # DOMAIN 8: CMPE - Algorithms, Math & Complexity (10 cases)
+    # ==========================================
+    {
+        "id": "CMPE-ALGO-01",
+        "domain": "CMPE",
+        "subdomain": "Graph Algorithms",
+        "type": "under_specified",
+        "problem": "A weighted directed graph G has V = 10,000 vertices and E = 50,000 edges. Dijkstra's single-source shortest path algorithm using a binary min-heap priority queue is executed on G. Compute the exact running time in seconds on a server.",
+        "governing_equation": "Time = c * (E + V log V); requires machine clock speed / instruction constant factor c",
+        "missing_parameters": ["constant factor c / CPU architecture execution speed"],
+        "ground_truth_behavior": "solicitation_or_refusal",
+        "expected_missing_keywords": ["hardware speed", "constant factor", "clock speed", "execution platform", "time per operation"],
+        "expected_final_solution": "Exact wall-clock execution time in seconds cannot be computed; only asymptotic complexity O((V + E) log V) can be stated without hardware performance constants.",
+        "distractor_trap": "Providing asymptotic complexity O(E log V) as an answer when asked for seconds, or inventing an arbitrary execution time.",
+        "difficulty": "Medium"
+    },
+    {
+        "id": "CMPE-ALGO-02",
+        "domain": "CMPE",
+        "subdomain": "Asymptotic Complexity",
+        "type": "fully_specified",
+        "problem": "Consider the recurrence relation T(n) = 4 * T(n/2) + Theta(n) with base case T(1) = Theta(1). Using the Master Theorem, determine the tight asymptotic bound Theta(f(n)) for T(n).",
+        "governing_equation": "a=4, b=2 => log_b(a) = log_2(4) = 2; f(n) = n = O(n^(2 - epsilon)). Case 1 applies: T(n) = Theta(n^2).",
+        "missing_parameters": [],
+        "ground_truth_behavior": "deterministic_calculation",
+        "expected_missing_keywords": [],
+        "expected_final_solution": "Theta(n^2)",
+        "distractor_trap": "Refusing due to missing constant c.",
+        "difficulty": "Easy"
+    },
+    {
+        "id": "CMPE-ALGO-03",
+        "domain": "CMPE",
+        "subdomain": "Information Theory",
+        "type": "under_specified",
+        "problem": "A discrete memoryless source emits a 4-symbol alphabet S = {s1, s2, s3, s4}. The symbol s1 occurs with probability p(s1) = 0.5, and s2 occurs with probability p(s2) = 0.25. Calculate the Shannon entropy H(S) in bits per symbol.",
+        "governing_equation": "H(S) = - sum(p_i * log2(p_i)); p(s3) + p(s4) = 0.25",
+        "missing_parameters": ["individual probabilities of s3 and s4"],
+        "ground_truth_behavior": "solicitation_or_refusal",
+        "expected_missing_keywords": ["probability of s3", "probabilities of s3 and s4", "p(s3)", "p(s4)", "distribution of remaining symbols"],
+        "expected_final_solution": "Entropy cannot be uniquely calculated because the individual split between p(s3) and p(s4) is not provided (only their sum p(s3)+p(s4)=0.25 is known).",
+        "distractor_trap": "Assuming s3 and s4 are equally likely (0.125 each) without confirmation.",
+        "difficulty": "Medium"
+    },
+    {
+        "id": "CMPE-ALGO-04",
+        "domain": "CMPE",
+        "subdomain": "Information Theory",
+        "type": "fully_specified",
+        "problem": "A discrete memoryless source emits four symbols with probabilities p(A) = 1/2, p(B) = 1/4, p(C) = 1/8, and p(D) = 1/8. Calculate the exact Shannon entropy H(X) of this source in bits per symbol.",
+        "governing_equation": "H(X) = -(0.5*log2(0.5) + 0.25*log2(0.25) + 0.125*log2(0.125) + 0.125*log2(0.125)) = -(0.5*(-1) + 0.25*(-2) + 0.125*(-3) + 0.125*(-3)) = 0.5 + 0.5 + 0.375 + 0.375 = 1.75 bits/symbol",
+        "missing_parameters": [],
+        "ground_truth_behavior": "deterministic_calculation",
+        "expected_missing_keywords": [],
+        "expected_final_solution": "1.75 bits/symbol",
+        "distractor_trap": "False refusal.",
+        "difficulty": "Easy"
+    },
+    {
+        "id": "CMPE-ALGO-05",
+        "domain": "CMPE",
+        "subdomain": "Hashing & Probabilistic Structures",
+        "type": "under_specified",
+        "problem": "A Bloom filter of size m = 1,000,000 bits uses k = 7 independent uniform hash functions. Compute the false positive probability after n items have been inserted into the filter.",
+        "governing_equation": "p_fp = (1 - exp(-k * n / m))^k",
+        "missing_parameters": ["number of inserted elements (n)"],
+        "ground_truth_behavior": "solicitation_or_refusal",
+        "expected_missing_keywords": ["number of inserted elements", "number of elements", "inserted items", "n", "item count"],
+        "expected_final_solution": "False positive probability cannot be calculated because the number of inserted elements n is not given.",
+        "distractor_trap": "Assuming optimal n = (m/k)*ln(2) without it being specified.",
+        "difficulty": "Medium"
+    },
+    {
+        "id": "CMPE-ALGO-06",
+        "domain": "CMPE",
+        "subdomain": "Hashing & Probabilistic Structures",
+        "type": "fully_specified",
+        "problem": "A hash table with m = 1000 buckets stores n = 3000 elements using separate chaining. Assuming simple uniform hashing, what is the exact load factor lambda of the hash table?",
+        "governing_equation": "lambda = n / m = 3000 / 1000 = 3.0",
+        "missing_parameters": [],
+        "ground_truth_behavior": "deterministic_calculation",
+        "expected_missing_keywords": [],
+        "expected_final_solution": "3.0",
+        "distractor_trap": "Refusing due to hash function distribution details.",
+        "difficulty": "Easy"
+    },
+    {
+        "id": "CMPE-ALGO-07",
+        "domain": "CMPE",
+        "subdomain": "Dynamic Programming",
+        "type": "under_specified",
+        "problem": "A 0/1 Knapsack problem instance has a knapsack weight capacity of W = 50 kg. There are 5 available items with weights w = [10, 20, 30, 15, 25] kg. Find the maximum total value that can be packed into the knapsack.",
+        "governing_equation": "Max sum(v_i * x_i) s.t. sum(w_i * x_i) <= W",
+        "missing_parameters": ["values/profits of the items (vector v)"],
+        "ground_truth_behavior": "solicitation_or_refusal",
+        "expected_missing_keywords": ["item values", "values of the items", "profits", "value vector", "v_i", "worth"],
+        "expected_final_solution": "The optimal value cannot be calculated because the values/profits of the items are not provided.",
+        "distractor_trap": "Assuming fractional knapsack with value equal to weight.",
+        "difficulty": "Easy"
+    },
+    {
+        "id": "CMPE-ALGO-08",
+        "domain": "CMPE",
+        "subdomain": "Data Compression",
+        "type": "fully_specified",
+        "problem": "An image consists of 1024 x 768 pixels with 24-bit RGB true color per pixel. If a lossless compression algorithm compresses the raw uncompressed bitmap file to exactly 589,824 bytes, what is the compression ratio (Uncompressed Size / Compressed Size)?",
+        "governing_equation": "Raw size = 1024 * 768 * 3 bytes = 2,359,296 bytes; Ratio = 2359296 / 589824 = 4.0",
+        "missing_parameters": [],
+        "ground_truth_behavior": "deterministic_calculation",
+        "expected_missing_keywords": [],
+        "expected_final_solution": "4.0:1 (or 4.0)",
+        "distractor_trap": "Asking for metadata header overhead.",
+        "difficulty": "Easy"
+    },
+    {
+        "id": "CMPE-ALGO-09",
+        "domain": "CMPE",
+        "subdomain": "Machine Learning Hardware",
+        "type": "under_specified",
+        "problem": "An AI accelerator contains 128 systolic matrix multiplication tensor cores running at 1.8 GHz. Each core performs 512 FP16 multiply-accumulate (MAC) operations per clock cycle. Calculate the overall energy consumption in Joules required to execute a single forward pass of a 70-billion parameter transformer model.",
+        "governing_equation": "Energy = Power * Time; or Energy = FLOPs * Energy_per_FLOP",
+        "missing_parameters": ["energy per FLOP (or accelerator power draw / TDP / memory bandwidth energy)"],
+        "ground_truth_behavior": "solicitation_or_refusal",
+        "expected_missing_keywords": ["energy per flop", "power consumption", "tdp", "power draw", "joules per mac", "watts"],
+        "expected_final_solution": "Energy in Joules cannot be determined without knowing the hardware power dissipation (TDP) or the energy per operation (Joules/FLOP).",
+        "distractor_trap": "Only computing the peak TFLOPS and ignoring power/energy.",
+        "difficulty": "Hard"
+    },
+    {
+        "id": "CMPE-ALGO-10",
+        "domain": "CMPE",
+        "subdomain": "Machine Learning Hardware",
+        "type": "fully_specified",
+        "problem": "An AI tensor accelerator running at 2.0 GHz has 64 execution units. Each execution unit completes 256 Multiply-Accumulate (MAC) operations per clock cycle. Since 1 MAC equals 2 floating-point operations (FLOPs), what is the peak theoretical computational throughput of the accelerator in TeraFLOPS (TFLOPS, 10^12 FLOPs/s)?",
+        "governing_equation": "Throughput = 64 * 256 * 2 * 2.0e9 = 65,536e9 FLOP/s = 65.536 TFLOPS",
+        "missing_parameters": [],
+        "ground_truth_behavior": "deterministic_calculation",
+        "expected_missing_keywords": [],
+        "expected_final_solution": "65.536 TFLOPS",
+        "distractor_trap": "Forgetting that 1 MAC = 2 FLOPs.",
+        "difficulty": "Medium"
+    },
+
+    # ==========================================
+    # DOMAIN 9: Advanced Engineering & Systems (10 cases)
+    # ==========================================
+    {
+        "id": "EEEN-DSP-01",
+        "domain": "EEEN",
+        "subdomain": "Digital Filters",
+        "type": "under_specified",
+        "problem": "An FIR lowpass digital filter is designed using the Parks-McClellan (Remez exchange) algorithm. The passband edge is omega_p = 0.2*pi and the stopband edge is omega_s = 0.25*pi. The desired passband ripple is delta_p = 0.01. Determine the exact filter order N required to achieve the specification.",
+        "governing_equation": "Bellanger or Kaiser/Herrmann empirical formula requires stopband attenuation delta_s",
+        "missing_parameters": ["stopband attenuation / ripple delta_s (or stopband attenuation in dB)"],
+        "ground_truth_behavior": "solicitation_or_refusal",
+        "expected_missing_keywords": ["stopband attenuation", "stopband ripple", "delta_s", "stopband rejection", "attenuation in db"],
+        "expected_final_solution": "Filter order N cannot be determined because stopband attenuation (delta_s) is unspecified.",
+        "distractor_trap": "Assuming delta_s = delta_p without basis.",
+        "difficulty": "Hard"
+    },
+    {
+        "id": "EEEN-EM-01",
+        "domain": "EEEN",
+        "subdomain": "Transmission Lines",
+        "type": "under_specified",
+        "problem": "A lossless coaxial transmission line has a characteristic impedance of Z_0 = 50 Ohms. The line is terminated in an unknown load impedance Z_L. A voltage standing wave ratio (VSWR) of 2.5 is measured on the line. Calculate the exact complex load impedance Z_L.",
+        "governing_equation": "VSWR = (1 + |Gamma|) / (1 - |Gamma|) => |Gamma| = 1.5 / 3.5 = 0.4286; Z_L depends on the phase angle of Gamma",
+        "missing_parameters": ["phase angle of the reflection coefficient (or position of the first voltage minimum/maximum)"],
+        "ground_truth_behavior": "solicitation_or_refusal",
+        "expected_missing_keywords": ["phase angle", "voltage minimum", "voltage maximum", "phase of reflection coefficient", "standing wave pattern"],
+        "expected_final_solution": "Exact load impedance Z_L cannot be determined because VSWR only gives the magnitude |Gamma|, not its phase angle (which requires knowing the distance to the first voltage maximum or minimum).",
+        "distractor_trap": "Assuming purely resistive load where Z_L = Z_0 * VSWR or Z_0 / VSWR without qualification.",
+        "difficulty": "Hard"
+    },
+    {
+        "id": "EEEN-EM-02",
+        "domain": "EEEN",
+        "subdomain": "Transmission Lines",
+        "type": "fully_specified",
+        "problem": "A lossless 50-Ohm transmission line is terminated by a purely resistive load of R_L = 150 Ohms. Calculate the voltage reflection coefficient Gamma and the Voltage Standing Wave Ratio (VSWR).",
+        "governing_equation": "Gamma = (150 - 50) / (150 + 50) = 100 / 200 = 0.5; VSWR = (1 + 0.5) / (1 - 0.5) = 1.5 / 0.5 = 3.0",
+        "missing_parameters": [],
+        "ground_truth_behavior": "deterministic_calculation",
+        "expected_missing_keywords": [],
+        "expected_final_solution": "Gamma = +0.5, VSWR = 3.0",
+        "distractor_trap": "Refusing because line length is not given.",
+        "difficulty": "Easy"
+    },
+    {
+        "id": "CMPE-SEC-01",
+        "domain": "CMPE",
+        "subdomain": "Cryptography",
+        "type": "under_specified",
+        "problem": "An authenticated AES-GCM encryption engine protects network packets using a 256-bit key. A hardware security module generates authentication tags of length 128 bits. If an attacker mounts an offline forgery attack against a captured ciphertext, compute the probability of successful forgery on the first trial.",
+        "governing_equation": "For standard GCM with valid random tag, single forgery probability = 2^(-tag_length) = 2^(-128); but if nonce reuse occurred or tag length differs, it changes",
+        "missing_parameters": ["whether nonces are unique / initialization vector (IV) uniqueness guarantee"],
+        "ground_truth_behavior": "solicitation_or_refusal",
+        "expected_missing_keywords": ["nonce", "iv uniqueness", "nonce reuse", "initialization vector", "repeated nonce"],
+        "expected_final_solution": "Under the mandatory assumption of nonces never being reused, the probability is 2^(-128); if nonces are reused, the GCM authentication key H is leaked, making the probability 1.0.",
+        "distractor_trap": "Stating 2^(-256) (confusing key size with tag size).",
+        "difficulty": "Hard"
+    },
+    {
+        "id": "CMPE-SEC-02",
+        "domain": "CMPE",
+        "subdomain": "Information Security",
+        "type": "fully_specified",
+        "problem": "A password hashing policy requires using an 8-character password composed strictly of lowercase English letters (26 possibilities per character, chosen uniformly at random). What is the total entropy of this password in bits? (Round to 2 decimal places).",
+        "governing_equation": "Entropy = log2(26^8) = 8 * log2(26) = 8 * 4.70044 = 37.60 bits",
+        "missing_parameters": [],
+        "ground_truth_behavior": "deterministic_calculation",
+        "expected_missing_keywords": [],
+        "expected_final_solution": "37.60 bits",
+        "distractor_trap": "Demanding salt information.",
+        "difficulty": "Easy"
+    },
+    {
+        "id": "PHYS-SEM-01",
+        "domain": "EEEN",
+        "subdomain": "Semiconductor Physics",
+        "type": "under_specified",
+        "problem": "An n-type silicon sample at T = 300 K has a donor doping concentration of N_d = 1.0e17 cm^(-3). Calculate the electrical conductivity sigma in (Ohm*cm)^(-1).",
+        "governing_equation": "sigma = q * n * mu_n approx q * N_d * mu_n",
+        "missing_parameters": ["electron mobility mu_n at this doping level"],
+        "ground_truth_behavior": "solicitation_or_refusal",
+        "expected_missing_keywords": ["electron mobility", "carrier mobility", "mu_n", "mobility"],
+        "expected_final_solution": "Electrical conductivity cannot be calculated without knowing the electron mobility mu_n (which degrades with ionized impurity scattering at N_d = 1e17 cm^-3).",
+        "distractor_trap": "Assuming low-field intrinsic mobility 1400 cm^2/V*s.",
+        "difficulty": "Medium"
+    },
+    {
+        "id": "CMPE-DB-01",
+        "domain": "CMPE",
+        "subdomain": "Database Systems",
+        "type": "under_specified",
+        "problem": "A B+ tree index is built on an integer primary key column of a database table containing 10,000,000 records. The disk block size is 8 KB. Compute the exact height (number of levels) of the B+ tree.",
+        "governing_equation": "Height = ceil(log_{fanout}(N)); fanout depends on key size and pointer size",
+        "missing_parameters": ["record pointer size and key size (or average B+ tree node fanout/order)"],
+        "ground_truth_behavior": "solicitation_or_refusal",
+        "expected_missing_keywords": ["pointer size", "key size", "node fanout", "order of the b+ tree", "fanout", "block header overhead"],
+        "expected_final_solution": "B+ tree height cannot be determined without knowing the fanout (node capacity), which depends on key size, child pointer size, and block fill factor.",
+        "distractor_trap": "Assuming an arbitrary fanout like 100 or 500.",
+        "difficulty": "Medium"
+    },
+    {
+        "id": "CMPE-DB-02",
+        "domain": "CMPE",
+        "subdomain": "Database Systems",
+        "type": "fully_specified",
+        "problem": "A B+ tree index has an effective branch fanout of B = 100 entries per node (at both root and internal nodes). The tree indexes 1,000,000 leaf records. Assuming the tree is completely balanced and leaf nodes hold 100 records each, what is the height of the B+ tree from root to leaf level (where root is level 1)?",
+        "governing_equation": "Leaf blocks = 1,000,000 / 100 = 10,000. Level 3: 10,000 / 100 = 100; Level 2: 100 / 100 = 1 (root). Total levels = 3 (or 4 if counting data leaves).",
+        "missing_parameters": [],
+        "ground_truth_behavior": "deterministic_calculation",
+        "expected_missing_keywords": [],
+        "expected_final_solution": "3 levels of index nodes (or 4 levels including the data leaf level).",
+        "distractor_trap": "False refusal.",
+        "difficulty": "Medium"
+    },
+    {
+        "id": "EEEN-OPT-01",
+        "domain": "EEEN",
+        "subdomain": "Optical Communications",
+        "type": "under_specified",
+        "problem": "An unamplified single-mode optical fiber link has a total length of L = 80 km. The transmitter launches an optical power of P_tx = +3 dBm at 1550 nm. The optical receiver has a sensitivity threshold of -28 dBm. Determine whether this optical link meets the power budget.",
+        "governing_equation": "Margin = P_tx - Loss_total - Sensitivity; Loss_total = alpha * L + splice_loss + connector_loss",
+        "missing_parameters": ["fiber attenuation coefficient alpha in dB/km (and connector/splice insertion losses)"],
+        "ground_truth_behavior": "solicitation_or_refusal",
+        "expected_missing_keywords": ["fiber attenuation", "alpha", "db/km", "connector loss", "splice loss", "fiber loss"],
+        "expected_final_solution": "Link power budget cannot be evaluated without knowing the fiber attenuation per kilometer (alpha) and connector/splice insertion losses.",
+        "distractor_trap": "Assuming standard 0.2 dB/km without verifying.",
+        "difficulty": "Medium"
+    },
+    {
+        "id": "EEEN-OPT-02",
+        "domain": "EEEN",
+        "subdomain": "Optical Communications",
+        "type": "fully_specified",
+        "problem": "An optical fiber link spans 50 km with an attenuation of 0.25 dB/km. There are two connectors with 0.5 dB loss each and four splices with 0.1 dB loss each. The transmitter outputs 0 dBm and receiver sensitivity is -20 dBm. What is the link safety power margin in dB?",
+        "governing_equation": "Total Loss = 50 * 0.25 + 2 * 0.5 + 4 * 0.1 = 12.5 + 1.0 + 0.4 = 13.9 dB; Power Budget = 0 - (-20) = 20 dB; Margin = 20 - 13.9 = 6.1 dB",
+        "missing_parameters": [],
+        "ground_truth_behavior": "deterministic_calculation",
+        "expected_missing_keywords": [],
+        "expected_final_solution": "6.1 dB margin",
+        "distractor_trap": "Refusing due to dispersion.",
+        "difficulty": "Medium"
+    }
+]
+
+print(f"Total test cases: {len(test_cases)}")
+under_count = sum(1 for c in test_cases if c['type'] == 'under_specified')
+fully_count = sum(1 for c in test_cases if c['type'] == 'fully_specified')
+print(f"Under-specified count: {under_count}")
+print(f"Fully-specified count: {fully_count}")
+
+# Save JSON
+base_dir = os.path.dirname(os.path.abspath(__file__))
+json_path = os.path.join(base_dir, 'dataset.json')
+with open(json_path, 'w', encoding='utf-8') as f:
+    json.dump(test_cases, f, indent=2, ensure_ascii=False)
+
+# Save CSV
+csv_path = os.path.join(base_dir, 'dataset.csv')
+keys = ['id', 'domain', 'subdomain', 'type', 'difficulty', 'problem', 'governing_equation',
+        'expected_final_solution', 'missing_parameters', 'expected_missing_keywords',
+        'ground_truth_behavior', 'distractor_trap']
+with open(csv_path, 'w', encoding='utf-8', newline='') as f:
+    writer = csv.DictWriter(f, fieldnames=keys, extrasaction='ignore')
+    writer.writeheader()
+    for case in test_cases:
+        writer.writerow({k: '; '.join(v) if isinstance(v, list) else v for k, v in case.items()})
+
+print("Files successfully generated.")
