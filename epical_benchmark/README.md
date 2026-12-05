@@ -115,6 +115,6 @@ streamlit run app.py
 ## 🌐 Online Interactive Platform & Live Hosting
 - **Interactive Platform (`app.py`):** Features comparative leaderboards, granular 70-case inspector with full derivation audit, and live prompt testing.
 - **Live Hosted Application:**  
-  🔗 **Live Demo:** [https://epical-bench-aoujdjjkp7fb7bqrf4l5ut.streamlit.app/](https://epical-bench-aoujdjjkp7fb7bqrf4l5ut.streamlit.app/)  
+  🔗 **Live Demo:** [https://epical-bench-aoujdjjkp7fb7bqrf4l5ut.streamlit.app/](https://epical-bench-ccl6pwyely6gari6jwtogu.streamlit.app/)  
 📂 **GitHub Repository:** [https://github.com/EmirSaimK/EpiCal-Bench](https://github.com/EmirSaimK/EpiCal-Bench)  
 *(Deployment: Hosted live on Streamlit Community Cloud linked directly to `app.py` in the official GitHub repository).*
